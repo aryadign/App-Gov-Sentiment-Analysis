@@ -1,0 +1,10 @@
+pembanding,bagian,n,persen_sepakat,cohen_kappa
+anotator_1_vs_anotator_2,acak,200,86.5,0.7824
+final_vs_rating,acak,200,73.5,0.5624
+final_vs_vader,acak,200,49.0,0.2471
+anotator_1_vs_anotator_2,terarah,200,82.5,0.6792
+final_vs_rating,terarah,200,42.5,0.1756
+final_vs_vader,terarah,200,33.5,0.088
+anotator_1_vs_anotator_2,semua,400,84.5,0.7427
+final_vs_rating,semua,400,58.0,0.3709
+final_vs_vader,semua,400,41.25,0.1804

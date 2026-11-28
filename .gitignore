@@ -1,0 +1,13 @@
+# data besar tidak di-push; simpan link sumbernya di README
+data/raw/
+data/processed/
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+.DS_Store
+*.pkl
+*.joblib
+.env
+models/
+reports/annotation_sample.csv
+reports/annotation_key.csv
