@@ -9,5 +9,4 @@ __pycache__/
 *.joblib
 .env
 models/
-reports/annotation_sample.csv
-reports/annotation_key.csv
+
