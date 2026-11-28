@@ -3,7 +3,6 @@
 Model utama : TF-IDF (unigram + bigram) + Logistic Regression class_weight="balanced".
 Pembanding  : TF-IDF + LinearSVC (class_weight="balanced"), TF-IDF + MultinomialNB,
               TF-IDF + ComplementNB. Baseline: kelas mayoritas.
-IndoBERT    : BELUM DIKERJAKAN (opsional, lihat program.md bagian 4).
 
 Pencegahan kebocoran:
 - Data latih dan uji sudah dipisah oleh preprocess.py (berkelompok menurut clean_text).
@@ -226,8 +225,6 @@ def main():
         rows.append({"model": name, "peran": role, "deskripsi": desc, "model_acuan_uji": C.MAIN_MODEL,
                      **summary_row(name, results[name], ref), "catatan_uji": CATATAN_UJI})
         pc_rows += per_class_rows(name, results[name])
-    rows.append({"model": "indobert", "peran": "pembanding opsional",
-                 "deskripsi": "IndoBERT fine-tuning", "catatan_uji": "BELUM DIKERJAKAN"})
     pd.DataFrame(rows).to_csv(C.MODEL_COMPARISON_CSV, index=False)
     pd.DataFrame(pc_rows).to_csv(C.PER_CLASS_METRICS_CSV, index=False)
 

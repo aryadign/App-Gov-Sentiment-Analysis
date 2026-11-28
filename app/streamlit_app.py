@@ -890,8 +890,7 @@ with tab_model:
         st.dataframe(mt, hide_index=True, column_config=fmt)
         st.caption("Sumber: `reports/model_comparison.csv`. Model utama: "
                    f"`{C.MAIN_MODEL}`. Metrik utama Macro-F1 (akurasi menyesatkan karena kelas tidak seimbang). "
-                   "Lipat validasi silang tidak independen, p-value hanya indikatif. IndoBERT opsional dan belum "
-                   "dikerjakan bila barisnya kosong.")
+                   "Lipat validasi silang tidak independen, p-value hanya indikatif.")
     m1, m2 = st.columns(2)
     with m1:
         st.markdown("Metrik per kelas model utama pada data uji")
