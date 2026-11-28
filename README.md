@@ -58,8 +58,6 @@ Anotasi dikerjakan manual oleh dua anggota tim, bukan oleh skrip:
 2. Dua anotator mengisi `anotator_1` dan `anotator_2` secara independen (Positive, Neutral, Negative). Baris yang berbeda didiskusikan dan kolom `final` diisi; `final` boleh kosong bila kedua anotator sama. Berkas terisi disimpan di jalur yang sama.
 3. Jalankan ulang `label_check.py`: tahap B menghitung kappa ke `reports/agreement_kappa.csv`. Berkas anotasi yang sudah terisi tidak ditimpa; skrip hanya memeriksa bahwa id barisnya sama dengan sampel yang dibangun ulang dan berhenti bila berbeda.
 
-`annotation_sample.csv` dan `annotation_key.csv` tidak di-push (ada di `.gitignore`). Untuk mereproduksi tahap B dan `version_trend.py` (syarat sah seri teks memakai anotasi), salin `annotation_sample.csv` terisi milik tim ke `reports/` sebelum menjalankan `label_check.py`. Tanpa berkas itu, tahap A membuat sampel kosong dan tahap B dilewati.
-
 ## Letak keluaran
 | Skrip | Keluaran |
 |---|---|
