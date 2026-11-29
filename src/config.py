@@ -72,6 +72,8 @@ ANNOTATION_SAMPLE_CSV = REPORTS_DIR / "annotation_sample.csv"
 # Kunci rating dan VADER untuk sampel (tidak dibagikan ke anotator, tidak di-push)
 ANNOTATION_KEY_CSV = REPORTS_DIR / "annotation_key.csv"
 AGREEMENT_KAPPA_CSV = REPORTS_DIR / "agreement_kappa.csv"
+# Pemeriksaan kelas Netral pada bagian acak: rating Netral vs anotasi, dan teks Netral vs rating
+NEUTRAL_CHECK_CSV = REPORTS_DIR / "neutral_check.csv"
 # Sampel anotasi [DEFAULT] 400 ulasan dari split uji: 200 acak berstrata + 200 terarah
 ANNOT_N_ACAK = 200
 # Alokasi bagian terarah: rating 3; rating 4-5 dengan VADER bukan positive; rating 1-2 dengan VADER bukan negative

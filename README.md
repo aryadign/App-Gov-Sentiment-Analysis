@@ -78,6 +78,6 @@ Aplikasi hanya membaca `data/processed/` dan `reports/`; tidak melatih model dan
 - Hanya ulasan aplikasi mobileJKN dari dataset IGAR; tidak ada pengambilan data baru.
 - Label latih model adalah label rating (`labelScoreBase`), bukan label teks. VADER adalah leksikon bahasa Inggris dan hanya menjadi pembanding.
 - Stopword removal dan normalisasi slang tidak aktif pada hasil di `reports/` karena kamus tidak disediakan; ablasi slang tidak dikerjakan.
-- Analisis aspek (F-08) dan uji kuantitatif kata kunci per versi (F-06) tidak dikerjakan.
+- Analisis aspek (F-08 di laporan awal) dan uji kuantitatif kata kunci per versi (F-06) tidak dikerjakan.
 - Baris tanpa `appVersion` tidak masuk analisis per versi (tetap masuk analisis per tahun dan kuartal). Ulasan bisa menyasar versi lama, dan urutan versi memakai urutan angka, bukan tanggal rilis.
 - Hasil tren adalah asosiasi, bukan hubungan sebab akibat. Angka hasil hanya dibaca dari `reports/`.

@@ -262,6 +262,22 @@ def stage_b():
     print(out.to_string(index=False))
     print(f"Tersimpan: {C.AGREEMENT_KAPPA_CSV.relative_to(C.ROOT)}")
 
+    # Kelas Netral pada bagian acak (estimasi tak bias): berapa ulasan ber-rating Netral yang
+    # benar netral menurut teks, dan berapa ulasan netral menurut teks yang ber-rating Positif.
+    acak = df[df[COL_BAGIAN] == "acak"]
+    rating_netral = acak[acak[C.COL_LABEL] == "Neutral"]
+    teks_netral = acak[acak["final"] == "Neutral"]
+    neutral = pd.DataFrame([
+        ("ulasan_rating_netral", len(rating_netral), int((rating_netral["final"] == "Neutral").sum()),
+         "n dengan anotasi final Netral"),
+        ("ulasan_teks_netral", len(teks_netral), int((teks_netral[C.COL_LABEL] == "Positive").sum()),
+         "n dengan label rating Positif (bintang 4-5)"),
+    ], columns=["kelompok_acak", "n", "jumlah", "arti_jumlah"])
+    neutral.to_csv(C.NEUTRAL_CHECK_CSV, index=False)
+    print("\nKelas Netral, bagian acak:")
+    print(neutral.to_string(index=False))
+    print(f"Tersimpan: {C.NEUTRAL_CHECK_CSV.relative_to(C.ROOT)}")
+
 
 def main():
     C.REPORTS_DIR.mkdir(parents=True, exist_ok=True)
