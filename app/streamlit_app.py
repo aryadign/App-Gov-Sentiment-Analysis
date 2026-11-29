@@ -2,7 +2,7 @@
 
 Aplikasi hanya MEMBACA hasil skrip di src/ (tidak melatih model):
 - data/processed/mobilejkn_clean.csv  (preprocess.py)
-- data/processed/mobilejkn_text_pred.csv (version_trend.py; prediksi teks lintas lipat)
+- data/processed/mobilejkn_text_pred.csv (version_trend.py; out-of-fold prediction teks)
 - reports/*.csv dan *.png (eda.py, label_check.py, train_eval.py, version_trend.py)
 
 Aturan angka: bila filter waktu dan versi dalam keadaan bawaan (rentang penuh, semua versi),
@@ -311,12 +311,12 @@ if PCM is not None:
     rn = PCM[(PCM["model"] == C.MAIN_MODEL) & (PCM["evaluasi"] == "uji") & (PCM["kelas"] == "Neutral")]["recall"]
     if len(rn):
         butir.append(f"**Kelas Netral lemah:** recall Netral model pada data uji hanya {desimal(rn.iloc[0], 2)}, "
-                     f"jadi proporsi Netral seri teks tidak boleh dibaca kuat (`per_class_metrics.csv`).")
+                     f"jadi proporsi Netral text series tidak boleh dibaca kuat (`per_class_metrics.csv`).")
 butir.append(f"**appVersion kosong {desimal(INFO['pct_versi_kosong'], 2)}%** dari data bersih; baris ini tidak "
              f"masuk analisis versi, tetapi masuk analisis waktu. Ulasan juga sering menyasar versi lama.")
 butir.append("**Asosiasi, bukan sebab:** perbedaan antar-versi atau antar-waktu tidak membuktikan rilis "
              "menyebabkan perubahan sentimen.")
-butir.append("**Label teks adalah prediksi model** (TF-IDF + Logistic Regression, prediksi lintas lipat, "
+butir.append("**Label teks adalah prediksi model** (TF-IDF + Logistic Regression, out-of-fold prediction, "
              "dilatih dari label rating), bukan label manual.")
 with st.expander(":material/warning: Keterbatasan yang wajib dibaca sebelum menafsirkan dasbor", expanded=True):
     st.markdown("\n".join(f"- {b}" for b in butir))
@@ -437,7 +437,7 @@ with g1, st.container(border=True):
     st.caption(f"Sumber: {sumber_tp}. Penanda Fase = tanggal ulasan pertama yang mencantumkan versi mayor itu "
                f"(bukan tanggal rilis resmi). Periode dengan n < {C.VERSI_N_KECIL} ulasan bertanda n kecil: "
                f"{', '.join(TP.loc[TP['n_ulasan'] < C.VERSI_N_KECIL, 'periode']) or 'tidak ada'}."
-               + (" Netral pada seri teks tidak boleh dibaca kuat (recall Netral rendah)." if MODE == "teks" else ""))
+               + (" Netral pada text series tidak boleh dibaca kuat (recall Netral rendah)." if MODE == "teks" else ""))
     with st.expander("Proporsi Negatif: prediksi teks vs rating (RQ3)"):
         neg = pd.concat([pd.DataFrame({"Tanggal": TP["Tanggal"], "Seri": NAMA_SERI[s],
                                        "Proporsi Negatif": TP[f"{s}_prop_Negative"],
@@ -458,7 +458,7 @@ with g1, st.container(border=True):
 with g2, st.container(border=True):
     st.markdown(f"**Distribusi Sentimen: {'Label Rating' if MODE == 'rating' else 'Prediksi Teks'}**")
     st.caption("Sentimen dari score pengguna (1-2 Negatif, 3 Netral, 4-5 Positif)" if MODE == "rating"
-               else "Sentimen dari prediksi model teks lintas lipat")
+               else "Sentimen dari out-of-fold prediction model teks")
     dist = DFW[LAB].value_counts().reindex(URUT_TAMPIL, fill_value=0).rename("n").reset_index()
     dist["Kelas"] = dist[LAB].map(KELAS_ID)
     dist["Persen"] = dist["n"] / dist["n"].sum()
@@ -476,11 +476,11 @@ with g2, st.container(border=True):
                     f"<span style='float:right'>{angka(r.n)} · {pct(r.Persen)}</span>", unsafe_allow_html=True)
     if MODE == "rating":
         st.info("Label rating adalah pemetaan deterministik dari score (1-2 Negatif, 3 Netral, 4-5 Positif). "
-                "Label ini dipakai sebagai acuan latih, tetapi bukan kebenaran mutlak: lihat tab Validasi Label.",
+                "Label ini dipakai sebagai training label, tetapi bukan kebenaran mutlak: lihat tab Validasi Label.",
                 icon=":material/info:")
     else:
         st.info("Prediksi model TF-IDF + Logistic Regression (class_weight=balanced), tiap ulasan diprediksi "
-                "oleh model yang tidak melihat ulasan itu saat dilatih (prediksi lintas lipat).",
+                "oleh model yang tidak melihat ulasan itu saat dilatih (out-of-fold prediction).",
                 icon=":material/info:")
 
 # ---------------------------------------------------------------------------
@@ -673,7 +673,7 @@ with tab_versi:
             gabung = pas.pivot_table(index=["versi_sebelum", "versi_sesudah"], columns="seri",
                                      values="signifikan_holm", aggfunc="first").dropna()
             st.caption(
-                "Uji z dua proporsi (pooled), koreksi Holm per seri, ukuran efek Cohen's h. Signifikan setelah Holm: "
+                "Uji z dua proporsi (pooled), koreksi Holm per seri, effect size Cohen's h. Signifikan setelah Holm: "
                 + "; ".join(f"{NAMA_SERI[s]} {int(sig.get(s, 0))} dari {int((pas['seri'] == s).sum())} pasangan"
                             for s in SERI)
                 + f"; keputusan berbeda antara kedua seri pada {int((gabung['teks'] != gabung['rating']).sum())} "
@@ -691,7 +691,7 @@ with tab_versi:
                 "cohen_h": st.column_config.NumberColumn(format="%.3f"),
                 "p_holm": st.column_config.NumberColumn(format="%.4f"),
                 "n_sesudah": st.column_config.NumberColumn(format="%d")})
-        st.caption(f"Status syarat sah seri teks (`reports/`): "
+        st.caption(f"Status validity criterion text series (`reports/`): "
                    f"{TVF['status_syarat_sah'].iloc[0] if 'status_syarat_sah' in TVF else (VC['status_syarat_sah'].iloc[0] if VC is not None else '-')}")
 
 # --- Kata Kunci / Topik (F-06) ---------------------------------------------------------------
@@ -865,7 +865,7 @@ with tab_validasi:
             st.caption("Bagian `acak` (200) adalah estimasi tak bias; bagian `terarah` sengaja memuat kasus "
                        "konflik dan bukan estimasi populasi. Anotator adalah anggota tim.")
     with st.container(border=True):
-        st.markdown("Syarat sah seri teks: model vs anotasi dibanding rating vs anotasi")
+        st.markdown("Validity criterion text series: model vs anotasi dibanding rating vs anotasi")
         if VC is None:
             info_hilang("syarat_sah")
         else:
@@ -889,8 +889,8 @@ with tab_model:
         fmt = {c: st.column_config.NumberColumn(format="%.4f") for c in mt.columns if mt[c].dtype.kind == "f"}
         st.dataframe(mt, hide_index=True, column_config=fmt)
         st.caption("Sumber: `reports/model_comparison.csv`. Model utama: "
-                   f"`{C.MAIN_MODEL}`. Metrik utama Macro-F1 (akurasi menyesatkan karena kelas tidak seimbang). "
-                   "Lipat validasi silang tidak independen, p-value hanya indikatif.")
+                   f"`{C.MAIN_MODEL}`. Metrik utama Macro-F1 (akurasi menyesatkan karena class imbalance). "
+                   "Fold dalam cross-validation tidak independen, p-value hanya indikatif.")
     m1, m2 = st.columns(2)
     with m1:
         st.markdown("Metrik per kelas model utama pada data uji")
@@ -904,7 +904,7 @@ with tab_model:
             st.caption("Sumber: `reports/per_class_metrics.csv`. Recall Netral rendah: prediksi Netral tidak boleh "
                        "dibaca kuat.")
     with m2:
-        st.markdown("Matriks kebingungan")
+        st.markdown("Confusion matrix")
         if GAMBAR["cm"].exists():
             st.image(str(GAMBAR["cm"]), caption=f"reports/{GAMBAR['cm'].name}")
         else:
@@ -943,12 +943,12 @@ with tab_korpus:
         st.markdown("**Pipeline (F-02, F-03, NF-03)**")
         st.markdown(
             f"1. `src/preprocess.py`: buang content kosong dan duplikat, pembersihan teks (huruf kecil, URL, angka, "
-            f"tanda baca, huruf berulang), label dari rating, split 80:20 berstrata dan berkelompok menurut teks "
+            f"tanda baca, huruf berulang), label dari rating, grouped stratified 80:20 split menurut teks "
             f"bersih. Normalisasi slang: {'kamus tersedia' if C.SLANG_DICT_PATH.exists() else 'belum aktif (kamus belum tersedia)'}; "
             f"stopword: {'daftar tersedia' if C.STOPWORD_PATH.exists() else 'belum aktif (daftar belum tersedia)'}.\n"
             f"2. `src/train_eval.py`: TF-IDF uni+bigram + Logistic Regression class_weight=balanced (utama), "
             f"pembanding LinearSVC dan Naive Bayes.\n"
-            f"3. `src/version_trend.py`: prediksi lintas lipat ({C.N_CV_FOLDS} lipat berkelompok) untuk seluruh baris "
+            f"3. `src/version_trend.py`: out-of-fold prediction ({C.N_CV_FOLDS}-fold grouped cross-validation) untuk seluruh baris "
             f"bertek, tren per versi dan waktu, uji antar-versi.\n"
             f"Seed tetap {C.SEED}; semua parameter di `src/config.py`. Aplikasi ini hanya membaca hasil tersebut.")
     with st.container(border=True):

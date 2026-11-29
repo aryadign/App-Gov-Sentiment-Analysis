@@ -14,7 +14,7 @@ src/eda.py             statistik data mentah mobileJKN
 src/preprocess.py      pembersihan teks dan split latih/uji berkelompok menurut teks bersih
 src/label_check.py     rating vs VADER, sampel anotasi (tahap A), kappa anotasi (tahap B)
 src/train_eval.py      perbandingan model, ablasi, model utama
-src/version_trend.py   prediksi teks lintas lipat, syarat sah seri teks, tren dan uji per versi/tahun
+src/version_trend.py   out-of-fold prediction teks, syarat sah seri teks, tren dan uji per versi/tahun
 app/streamlit_app.py   dasbor SentimJKN
 data/raw/              dataset IGAR (tidak di-push)
 data/processed/        data bersih, split, prediksi teks (tidak di-push)
