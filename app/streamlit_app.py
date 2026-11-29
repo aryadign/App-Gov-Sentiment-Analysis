@@ -1,17 +1,12 @@
-"""SentimJKN: dasbor analisis sentimen ulasan mobileJKN (dataset IGAR), bagian 4.4 artikel.
+"""SentimJKN: dasbor analisis sentimen ulasan mobileJKN (dataset IGAR).
 
-Aplikasi hanya MEMBACA hasil skrip di src/ (tidak melatih model):
-- data/processed/mobilejkn_clean.csv  (preprocess.py)
-- data/processed/mobilejkn_text_pred.csv (version_trend.py; out-of-fold prediction teks)
-- reports/*.csv dan *.png (eda.py, label_check.py, train_eval.py, version_trend.py)
+Hanya membaca hasil skrip di src/ (tidak melatih model):
+- data/processed/mobilejkn_clean.csv dan mobilejkn_text_pred.csv
+- reports/*.csv dan *.png
 
-Aturan angka: bila filter waktu dan versi dalam keadaan bawaan (rentang penuh, semua versi),
-tabel tren tahun/kuartal dan tabel versi diambil langsung dari reports/. Bila filter diubah,
-angka dihitung ulang dari data dengan cara yang sama (proporsi dan interval Wilson), dan
-asal angka selalu ditulis di bawah tabel/grafik. Tab "Korpus dan Metode" memeriksa bahwa
-hitungan ulang tanpa filter sama dengan reports/.
-
-Privasi (NF-05): tidak ada nama atau id pengguna yang ditampilkan atau diekspor.
+Bila filter waktu dan versi bawaan, tabel tren diambil dari reports/; bila filter diubah,
+angka dihitung ulang dengan cara yang sama (proporsi dan interval Wilson).
+Tidak ada nama atau id pengguna yang ditampilkan atau diekspor.
 
 Jalankan dari akar repo: streamlit run app/streamlit_app.py
 """
@@ -28,14 +23,12 @@ from sklearn.feature_extraction.text import CountVectorizer
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
-import config as C  # noqa: E402  (satu sumber jalur, seed, dan ambang)
+import config as C  # noqa: E402
 
 st.set_page_config(page_title="SentimJKN", page_icon=":bar_chart:", layout="wide")
 
-# ---------------------------------------------------------------------------
 # Konstanta tampilan
-# ---------------------------------------------------------------------------
-COL_ID = "id_baris"           # indeks baris IGAR; dipakai internal untuk menggabung, tidak ditampilkan
+COL_ID = "id_baris"           # indeks baris IGAR; hanya untuk menggabung, tidak ditampilkan
 COL_PRED = "pred_teks"
 COL_TGL = "tanggal"
 COL_UNIT = "unit_versi"
@@ -48,7 +41,7 @@ WARNA = {"Positif": "#16a34a", "Netral": "#6b7280", "Negatif": "#dc2626"}
 SKALA_WARNA = alt.Scale(domain=list(WARNA), range=list(WARNA.values()))
 Z_CI = stats.norm.ppf(1 - (1 - C.CI_LEVEL) / 2)
 
-# Berkas reports/ yang dipakai beserta skrip pembuatnya (untuk pesan bila hilang)
+# Berkas reports/ beserta skrip pembuatnya (untuk pesan bila hilang)
 LAPORAN = {
     "eda": (C.EDA_SUMMARY_CSV, "src/eda.py"),
     "versi": (C.TREND_BY_VERSION_CSV, "src/version_trend.py"),
@@ -92,9 +85,7 @@ def info_hilang(kunci):
             f"Jalankan `.venv/bin/python {skrip}` dari akar repo, lalu muat ulang halaman.")
 
 
-# ---------------------------------------------------------------------------
-# Pemuatan data (F-01)
-# ---------------------------------------------------------------------------
+# Pemuatan data
 def cek_data_wajib():
     hilang = [p for p in (C.CLEAN_CSV, C.TEXT_PRED_CSV) if not p.exists()]
     if not hilang:
@@ -140,14 +131,13 @@ def muat_data(_m1, _m2, _m3):
             "n_versi_asli": int(clean[C.COL_VERSION].nunique()),
             "kolom_csv": list(clean.columns),
             "n_pred": len(pred)}
-    # Kedua seri dibandingkan pada baris yang sama: baris bertek bermakna (sama dengan version_trend.py)
+    # Kedua seri dihitung pada baris bertek yang sama
     df = clean[~clean[C.COL_TEXT_EMPTY]].merge(pred, on=COL_ID, how="inner", validate="one_to_one")
     df[COL_TGL] = pd.to_datetime(df[C.COL_DATE])
     df = df[[COL_ID, COL_TGL, C.COL_VERSION, C.COL_SCORE, C.COL_LABEL, COL_PRED,
              C.COL_TEXT, "translation", C.COL_CLEAN]].reset_index(drop=True)
 
-    # Satuan versi: dari reports/trend_by_version.csv (kolom anggota_versi) bila ada; bila tidak,
-    # aturan yang sama dengan version_trend.version_units (versi < AMBANG_MINIMAL digabung per mayor)
+    # Satuan versi dari trend_by_version.csv bila ada; bila tidak, versi < AMBANG_MINIMAL digabung per mayor
     if C.TREND_BY_VERSION_CSV.exists():
         tv = pd.read_csv(C.TREND_BY_VERSION_CSV, dtype={"anggota_versi": str})
         peta = {v.strip(): r.unit_versi for r in tv.itertuples() for v in r.anggota_versi.split(";")}
@@ -169,15 +159,13 @@ def muat_data(_m1, _m2, _m3):
 
 @st.cache_resource(show_spinner="Menyiapkan indeks kata ...")
 def indeks_kata(_df, kunci):
-    """Matriks dokumen-kata biner atas clean_text (untuk tab Kata Kunci, F-06)."""
+    """Matriks dokumen-kata biner atas clean_text (tab Kata Kunci)."""
     vec = CountVectorizer(binary=True, min_df=5, token_pattern=r"(?u)\b[a-z]{2,}\b")
     X = vec.fit_transform(_df[C.COL_CLEAN]).tocsr()
     return X, np.array(vec.get_feature_names_out())
 
 
-# ---------------------------------------------------------------------------
-# Ringkasan proporsi (cara sama dengan version_trend.class_columns)
-# ---------------------------------------------------------------------------
+# Ringkasan proporsi
 def wilson(k, n):
     k, n = np.asarray(k, float), np.asarray(n, float)
     with np.errstate(divide="ignore", invalid="ignore"):
@@ -189,7 +177,7 @@ def wilson(k, n):
 
 
 def ringkas(d, kunci):
-    """Tabel per kelompok berskema sama dengan reports/trend_by_*.csv (n, prop, CI per seri)."""
+    """Tabel per kelompok (n, proporsi, CI per seri), skema sama dengan trend_by_*.csv."""
     out = pd.DataFrame({"n_ulasan": kunci.value_counts()})
     for seri, col in SERI.items():
         ct = pd.crosstab(kunci, d[col]).reindex(columns=C.LABEL_ORDER, fill_value=0).reindex(out.index).fillna(0)
@@ -234,9 +222,7 @@ def ke_panjang(t, seri, x_col):
     return pd.concat(rows, ignore_index=True)
 
 
-# ---------------------------------------------------------------------------
 # Mulai
-# ---------------------------------------------------------------------------
 cek_data_wajib()
 DF, INFO = muat_data(mtime(C.CLEAN_CSV), mtime(C.TEXT_PRED_CSV), mtime(C.TREND_BY_VERSION_CSV))
 TV, TY, VT, VC = laporan("versi"), laporan("tahun"), laporan("uji_versi"), laporan("syarat_sah")
@@ -245,7 +231,7 @@ UNIT_URUT = INFO["urutan_unit"]
 TGL_MIN, TGL_MAX = DF[COL_TGL].min().date(), DF[COL_TGL].max().date()
 OPSI_VERSI = UNIT_URUT + ([TANPA_VERSI] if (DF[COL_UNIT] == TANPA_VERSI).any() else [])
 
-# Status filter yang sudah diterapkan (terpisah dari isian form sampai tombol Terapkan ditekan)
+# Filter yang sudah diterapkan (terpisah dari isian form sampai Terapkan ditekan)
 BAWAAN = {"tgl": (TGL_MIN, TGL_MAX), "versi": [], "sentimen": []}
 if "terapan" not in st.session_state:
     st.session_state["terapan"] = dict(BAWAAN)
@@ -269,9 +255,7 @@ def reset():
     st.session_state["terapan"] = dict(BAWAAN)
 
 
-# ---------------------------------------------------------------------------
-# Header: judul, sakelar label (F-03, F-09), ekspor (F-07)
-# ---------------------------------------------------------------------------
+# Header: judul, sakelar sumber label, ekspor
 h1, h2, h3 = st.columns([3, 3, 1.4], vertical_alignment="center")
 with h1:
     st.markdown("### :material/monitoring: SentimJKN")
@@ -288,17 +272,17 @@ t1, t2 = st.columns([4, 1.6], vertical_alignment="bottom")
 t1.markdown("## Dasbor Analisis Sentimen")
 t1.write("Persepsi pengguna mobileJKN berdasarkan ulasan pada dataset IGAR.")
 n_unit_berversi = len(UNIT_URUT)
-t2.markdown(f"<div style='text-align:right'><small>Validasi Korpus</small><br>"
+t2.markdown(f"<div style='text-align:right'><small>Cakupan Data</small><br>"
             f"<b>{INFO['n_versi_asli']} versi asli ({n_unit_berversi} satuan) · {angka(len(DF))} ulasan bertek</b>"
             f"</div>", unsafe_allow_html=True)
 
-# Peringatan keterbatasan (angka dibaca dari reports/, bukan diketik)
+# Catatan dan keterbatasan (angka dibaca dari reports/)
 butir = []
 if TV is not None:
     tv_tunggal = TV[~TV["digabung"]]
     r = tv_tunggal["teks_prop_Negative"].corr(tv_tunggal["rating_prop_Negative"])
     butir.append(f"**Tren teks nyaris sama dengan tren rating:** korelasi proporsi Negatif per versi "
-                 f"teks vs rating = {desimal(r, 3)} ({len(tv_tunggal)} versi tunggal, `trend_by_version.csv`).")
+                 f"teks vs rating = {desimal(r, 3)} ({len(tv_tunggal)} versi tunggal).")
 if VC is not None:
     a = VC[VC["bagian"] == "acak"].set_index("pembanding")
     s = a.loc["selisih_kappa_model_minus_rating"]
@@ -306,24 +290,22 @@ if VC is not None:
                  f"anotasi {desimal(a.loc['model_vs_anotasi', 'cohen_kappa'])} dan rating vs anotasi "
                  f"{desimal(a.loc['rating_vs_anotasi', 'cohen_kappa'])}; selisih {desimal(s['cohen_kappa'])}, "
                  f"CI 95% {desimal(s['selisih_ci_bawah_bootstrap'], 3)} s.d. {desimal(s['selisih_ci_atas_bootstrap'], 3)} "
-                 f"(`validity_check.csv`).")
+                 f".")
 if PCM is not None:
     rn = PCM[(PCM["model"] == C.MAIN_MODEL) & (PCM["evaluasi"] == "uji") & (PCM["kelas"] == "Neutral")]["recall"]
     if len(rn):
         butir.append(f"**Kelas Netral lemah:** recall Netral model pada data uji hanya {desimal(rn.iloc[0], 2)}, "
-                     f"jadi proporsi Netral text series tidak boleh dibaca kuat (`per_class_metrics.csv`).")
+                     f"jadi proporsi Netral text series tidak boleh dibaca kuat.")
 butir.append(f"**appVersion kosong {desimal(INFO['pct_versi_kosong'], 2)}%** dari data bersih; baris ini tidak "
              f"masuk analisis versi, tetapi masuk analisis waktu. Ulasan juga sering menyasar versi lama.")
 butir.append("**Asosiasi, bukan sebab:** perbedaan antar-versi atau antar-waktu tidak membuktikan rilis "
              "menyebabkan perubahan sentimen.")
 butir.append("**Label teks adalah prediksi model** (TF-IDF + Logistic Regression, out-of-fold prediction, "
              "dilatih dari label rating), bukan label manual.")
-with st.expander(":material/warning: Keterbatasan yang wajib dibaca sebelum menafsirkan dasbor", expanded=True):
+with st.expander(":material/info: Catatan dan keterbatasan data", expanded=False):
     st.markdown("\n".join(f"- {b}" for b in butir))
 
-# ---------------------------------------------------------------------------
-# Filter (F-04): rentang waktu, versi, kategori sentimen; Reset dan Terapkan
-# ---------------------------------------------------------------------------
+# Filter: rentang waktu, versi, kategori sentimen
 with st.container(border=True):
     with st.form("form_filter", border=False):
         f1, f2, f3 = st.columns([1.2, 2, 1.4])
@@ -352,9 +334,7 @@ if DFW.empty:
     st.warning("Tidak ada ulasan pada kombinasi filter ini. Ubah filter atau tekan Reset.")
     st.stop()
 
-# ---------------------------------------------------------------------------
-# Kartu ringkasan (NF-01) dengan perubahan terhadap periode sebelumnya
-# ---------------------------------------------------------------------------
+# Kartu ringkasan dengan perubahan terhadap periode sebelumnya
 def proporsi(d, kelas):
     return (d[LAB] == kelas).mean() if len(d) else np.nan
 
@@ -385,9 +365,7 @@ for kol, kelas, dc, ikon in ((k2, "Positive", "normal", ":material/thumb_up:"),
 if not len(DFP):
     st.caption(f"Indikator perubahan: {ket_prev}.")
 
-# ---------------------------------------------------------------------------
-# Tren waktu (F-05) dan donut distribusi
-# ---------------------------------------------------------------------------
+# Tren waktu dan distribusi
 def fase_mayor():
     """Tanggal ulasan pertama yang mencantumkan tiap versi mayor (penanda Fase, bukan tanggal rilis)."""
     if TV is not None:
@@ -399,16 +377,14 @@ def fase_mayor():
 
 
 def tabel_periode(jenis):
-    """Tabel tren per periode; dari reports/trend_by_year.csv bila filter bawaan, selain itu dihitung."""
+    """Tabel tren per periode: dari reports/ bila filter bawaan, selain itu dihitung."""
     if BAWAAN_AKTIF and TY is not None and jenis in ("Tahunan", "Kuartalan"):
         t = TY[TY["jenis_periode"] == ("tahun" if jenis == "Tahunan" else "kuartal")].copy()
-        sumber = f"`reports/{C.TREND_BY_YEAR_CSV.name}`"
     else:
         t = ringkas(DFW, kunci_periode(DFW[COL_TGL], jenis)).rename_axis("periode").reset_index()
-        sumber = "dihitung dari data sesuai filter (cara sama dengan `version_trend.py`)"
     t["periode"] = t["periode"].astype(str)
     t["Tanggal"] = periode_ke_tanggal(t["periode"], jenis)
-    return t, sumber
+    return t
 
 
 g1, g2 = st.columns([2, 1])
@@ -417,7 +393,7 @@ with g1, st.container(border=True):
     a1.markdown("**Tren Sentimen dari Waktu ke Waktu**")
     jenis = a2.segmented_control("Periode", ["Tahunan", "Kuartalan", "Bulanan", "Mingguan"], default="Tahunan",
                                  required=True, key="jenis_periode", label_visibility="collapsed") or "Tahunan"
-    TP, sumber_tp = tabel_periode(jenis)
+    TP = tabel_periode(jenis)
     a1.caption(f"Proporsi tiap kelas per periode, {NAMA_SERI[MODE]}; pita = interval Wilson 95%.")
     pj = ke_panjang(TP, MODE, "Tanggal").assign(Periode=lambda x: x["Tanggal"].dt.strftime(
         {"Tahunan": "%Y", "Kuartalan": "%Y-%m", "Bulanan": "%Y-%m", "Mingguan": "%Y-%m-%d"}[jenis]))
@@ -434,11 +410,11 @@ with g1, st.container(border=True):
     teks_fase = alt.Chart(fz).mark_text(align="left", dx=3, dy=-4, color="#475569", fontSize=11).encode(
         x="tgl:T", y=alt.value(8), text="label:N")
     st.altair_chart((pita + garis + aturan + teks_fase).properties(height=330), width="stretch")
-    st.caption(f"Sumber: {sumber_tp}. Penanda Fase = tanggal ulasan pertama yang mencantumkan versi mayor itu "
+    st.caption(f"Penanda Fase = tanggal ulasan pertama yang mencantumkan versi mayor itu "
                f"(bukan tanggal rilis resmi). Periode dengan n < {C.VERSI_N_KECIL} ulasan bertanda n kecil: "
                f"{', '.join(TP.loc[TP['n_ulasan'] < C.VERSI_N_KECIL, 'periode']) or 'tidak ada'}."
                + (" Netral pada text series tidak boleh dibaca kuat (recall Netral rendah)." if MODE == "teks" else ""))
-    with st.expander("Proporsi Negatif: prediksi teks vs rating (RQ3)"):
+    with st.expander("Proporsi Negatif: prediksi teks vs rating"):
         neg = pd.concat([pd.DataFrame({"Tanggal": TP["Tanggal"], "Seri": NAMA_SERI[s],
                                        "Proporsi Negatif": TP[f"{s}_prop_Negative"],
                                        "CI bawah": TP[f"{s}_ci_bawah_Negative"],
@@ -452,7 +428,7 @@ with g1, st.container(border=True):
                              y=alt.Y("Proporsi Negatif:Q", axis=alt.Axis(format="%")), color=cs,
                              tooltip=["Seri:N", "Tanggal:T", alt.Tooltip("Proporsi Negatif:Q", format=".1%")]))
                         .properties(height=240), width="stretch", height=320)
-        st.caption(f"Sumber: {sumber_tp}. Selisih mutlak rata-rata proporsi Negatif teks vs rating pada periode "
+        st.caption(f"Selisih mutlak rata-rata proporsi Negatif teks vs rating pada periode "
                    f"ini: {desimal((TP['teks_prop_Negative'] - TP['rating_prop_Negative']).abs().mean(), 3)}.")
 
 with g2, st.container(border=True):
@@ -483,12 +459,10 @@ with g2, st.container(border=True):
                 "oleh model yang tidak melihat ulasan itu saat dilatih (out-of-fold prediction).",
                 icon=":material/info:")
 
-# ---------------------------------------------------------------------------
-# Tabel per versi (F-04): dari reports/ bila filter bawaan, selain itu dihitung
-# ---------------------------------------------------------------------------
+# Tabel per versi: dari reports/ bila filter bawaan, selain itu dihitung
 def tabel_versi():
     if BAWAAN_AKTIF and TV is not None:
-        return TV.copy(), f"`reports/{C.TREND_BY_VERSION_CSV.name}`"
+        return TV.copy()
     d = DFW[DFW[COL_UNIT] != TANPA_VERSI]
     t = ringkas(d, d[COL_UNIT]).rename_axis("unit_versi").reset_index()
     t["urutan"] = t["unit_versi"].map({u: i for i, u in enumerate(UNIT_URUT, start=1)})
@@ -501,11 +475,11 @@ def tabel_versi():
     tg = d.groupby(COL_UNIT)[COL_TGL].agg(["min", "median", "max"])
     for a, b in (("tanggal_awal", "min"), ("tanggal_median", "median"), ("tanggal_akhir", "max")):
         t[a] = t["unit_versi"].map(tg[b]).dt.strftime("%Y-%m-%d")
-    return t.sort_values("urutan").reset_index(drop=True), "dihitung dari data sesuai filter"
+    return t.sort_values("urutan").reset_index(drop=True)
 
 
-TVF, sumber_tv = tabel_versi()
-TPF_TAHUN, _ = tabel_periode("Tahunan")
+TVF = tabel_versi()
+TPF_TAHUN = tabel_periode("Tahunan")
 KOLOM_EKSPOR_VERSI = ["urutan", "unit_versi", "anggota_versi", "digabung", "n_ulasan", "di_bawah_ambang", "n_kecil",
                       "tanggal_awal", "tanggal_median", "tanggal_akhir"] + \
                      [f"{s}_{j}_{c}" for s in ("teks", "rating") for c in C.LABEL_ORDER
@@ -521,7 +495,7 @@ def csv_bytes(t):
 
 
 def tombol_ekspor(akhiran):
-    """Tombol unduh ringkasan per versi, per tahun, dan ulasan terfilter (F-07). Tanpa identitas pengguna."""
+    """Tombol unduh ringkasan per versi, per tahun, dan ulasan terfilter."""
     catatan = "filter_bawaan" if BAWAAN_AKTIF else "terfilter"
     st.download_button("Ringkasan per versi (CSV)", csv_bytes(TVF[[c for c in KOLOM_EKSPOR_VERSI if c in TVF]]),
                        f"sentimjkn_ringkasan_versi_{catatan}.csv", "text/csv", icon=":material/download:",
@@ -534,23 +508,20 @@ def tombol_ekspor(akhiran):
     st.download_button(f"Ulasan terfilter, {angka(len(ul))} baris (CSV)", csv_bytes(ul),
                        f"sentimjkn_ulasan_{catatan}.csv", "text/csv", icon=":material/download:",
                        key=f"dl_ulasan_{akhiran}", width="stretch")
-    st.caption("Kolom ringkasan sama dengan `reports/trend_by_*.csv` (kedua seri). Ulasan diekspor tanpa nama "
-               "atau id pengguna.")
+    st.caption("Ringkasan memuat kedua seri. Ulasan diekspor tanpa nama atau id pengguna.")
 
 
 with EKSPOR_HEADER, st.popover("Ekspor Hasil", icon=":material/download:", type="primary", width="stretch"):
     tombol_ekspor("header")
 
-# ---------------------------------------------------------------------------
 # Tab
-# ---------------------------------------------------------------------------
 st.write("")
 tab_versi, tab_kata, tab_detail, tab_validasi, tab_model, tab_korpus = st.tabs([
     ":material/verified: Analisis Versi", ":material/key: Kata Kunci / Topik", ":material/rate_review: Detail Ulasan",
     ":material/fact_check: Validasi Label", ":material/model_training: Model Klasifikasi",
     ":material/dataset: Korpus dan Metode"])
 
-# --- Analisis Versi (F-04, F-05, uji antar-versi) -------------------------------------------
+# --- Analisis Versi ---
 with tab_versi:
     v1, v2 = st.columns([4, 1.3], vertical_alignment="center")
     v1.markdown(f"**Analisis Sentimen per Versi / Version Group** · {NAMA_SERI[MODE]}")
@@ -587,7 +558,7 @@ with tab_versi:
                                                               color="gray"),
                     "Negatif": st.column_config.ProgressColumn(format="percent", min_value=0, max_value=1,
                                                                color="red")})
-            st.caption(f"Sumber: {sumber_tv}. Urutan versi menurut angka per bagian (1.9 < 1.10), belum tentu "
+            st.caption(f"Urutan versi menurut angka per bagian (1.9 < 1.10), belum tentu "
                        f"sama dengan urutan rilis. Klik satu baris untuk membuka Panel Detail.")
         with tv2, st.container(border=True):
             pilih = sel.selection.rows if sel is not None else []
@@ -634,8 +605,8 @@ with tab_versi:
         ).transform_calculate(urut="datum.Kelas == 'Positif' ? 0 : (datum.Kelas == 'Netral' ? 1 : 2)")
             .properties(height=260, title="Distribusi sentimen per versi"), width="stretch", height=400)
 
-        # Negatif teks vs rating per versi (RQ3)
-        st.markdown("**Proporsi Negatif per versi: prediksi teks vs rating (RQ3)**")
+        # Negatif teks vs rating per versi
+        st.markdown("**Proporsi Negatif per versi: prediksi teks vs rating**")
         nv = pd.concat([pd.DataFrame({"Versi": TVF["unit_versi"], "Seri": NAMA_SERI[s],
                                       "Proporsi Negatif": TVF[f"{s}_prop_Negative"],
                                       "CI bawah": TVF[f"{s}_ci_bawah_Negative"], "CI atas": TVF[f"{s}_ci_atas_Negative"],
@@ -654,7 +625,7 @@ with tab_versi:
         if len(tunggal) > 2:
             beda = (tunggal["teks_prop_Negative"] - tunggal["rating_prop_Negative"])
             top = tunggal.assign(b=beda.abs()).nlargest(3, "b")
-            st.caption(f"Sumber: {sumber_tv}. Korelasi teks vs rating (versi tunggal, n={len(tunggal)}): "
+            st.caption(f"Korelasi teks vs rating (versi tunggal, n={len(tunggal)}): "
                        f"{desimal(tunggal['teks_prop_Negative'].corr(tunggal['rating_prop_Negative']), 3)}; "
                        f"selisih mutlak rata-rata {desimal(beda.abs().mean(), 3)}; selisih terbesar: "
                        + ", ".join(f"{r.unit_versi} ({desimal(r.b, 3)})" for r in top.itertuples()) + ".")
@@ -664,8 +635,8 @@ with tab_versi:
         if VT is None:
             info_hilang("uji_versi")
         elif not BAWAAN_AKTIF:
-            st.info("Hasil uji berasal dari `reports/version_tests.csv` untuk seluruh data, sehingga hanya "
-                    "ditampilkan saat filter waktu dan versi dalam keadaan bawaan (tekan Reset).")
+            st.info("Hasil uji dihitung untuk seluruh data, sehingga hanya ditampilkan saat filter waktu "
+                    "dan versi bawaan (tekan Reset).")
         else:
             pas = VT[VT["uji"] == "dua_proporsi_berurutan"]
             omni = VT[VT["uji"] == "chi2_omnibus_semua_versi"].set_index("seri")
@@ -680,7 +651,7 @@ with tab_versi:
                   f"dari {len(gabung)} pasangan. Chi-square omnibus seri {MODE}: "
                 + (f"χ² = {desimal(omni.loc[MODE, 'chi2_omnibus'], 1)}, df = {int(omni.loc[MODE, 'df_omnibus'])}, "
                    f"Cramér's V = {desimal(omni.loc[MODE, 'cramers_v'], 3)}." if MODE in omni.index else "-")
-                + " Sumber: `reports/version_tests.csv`. Asosiasi, bukan sebab.")
+                + " Asosiasi, bukan sebab.")
             ut = pas[pas["seri"] == MODE][["versi_sebelum", "versi_sesudah", "n_sebelum", "n_sesudah",
                                            "prop_neg_sebelum", "prop_neg_sesudah", "selisih_prop_neg", "cohen_h",
                                            "p_holm", "signifikan_holm", "n_kecil_terlibat"]]
@@ -691,10 +662,10 @@ with tab_versi:
                 "cohen_h": st.column_config.NumberColumn(format="%.3f"),
                 "p_holm": st.column_config.NumberColumn(format="%.4f"),
                 "n_sesudah": st.column_config.NumberColumn(format="%d")})
-        st.caption(f"Status validity criterion text series (`reports/`): "
+        st.caption(f"Validity criterion text series: "
                    f"{TVF['status_syarat_sah'].iloc[0] if 'status_syarat_sah' in TVF else (VC['status_syarat_sah'].iloc[0] if VC is not None else '-')}")
 
-# --- Kata Kunci / Topik (F-06) ---------------------------------------------------------------
+# --- Kata Kunci / Topik ---
 with tab_kata:
     st.markdown(f"**Kata kunci per kategori sentimen dan versi** · {NAMA_SERI[MODE]}")
     X, KOSAKATA = indeks_kata(DF, (mtime(C.CLEAN_CSV), mtime(C.TEXT_PRED_CSV)))
@@ -735,7 +706,7 @@ with tab_kata:
                 "Persen ulasan": st.column_config.NumberColumn(format="percent"),
                 "Persen di kelas lain": st.column_config.NumberColumn(format="percent"),
                 "Rasio (log2)": st.column_config.NumberColumn(format="%.2f")})
-        st.caption("Dihitung dari `clean_text` sesuai filter waktu dan versi (bukan dari reports/). Stopword dan "
+        st.caption("Dihitung dari `clean_text` sesuai filter waktu dan versi. Stopword dan "
                    "normalisasi slang belum aktif (kamus belum tersedia), sehingga kata fungsi seperti 'yang' bisa "
                    "muncul di daftar paling sering; daftar kata khas mengurangi efek ini. Rasio = log2 dari proporsi "
                    "ulasan memuat kata di kelas ini dibagi di kelas lain pada pilihan versi yang sama "
@@ -771,11 +742,9 @@ with tab_kata:
             tooltip=["u:N", "Kata:N", alt.Tooltip("% ulasan memuat:Q", format=".1%"), "n_memuat:Q", "n:Q",
                      alt.Tooltip("% Negatif di antara yang memuat:Q", format=".1%")]).properties(height=260),
             width="stretch", height=380)
-        st.caption("Deskriptif saja: persentase ulasan tiap versi yang memuat kata. Uji kuantitatif kata kunci "
-                   "terhadap appVersion belum dihasilkan oleh `version_trend.py` [BELUM DIKETAHUI], jadi tidak "
-                   "ditampilkan. Asosiasi, bukan sebab.")
+        st.caption("Deskriptif: persentase ulasan tiap versi yang memuat kata. Asosiasi, bukan sebab.")
 
-# --- Detail Ulasan (penelusuran data, NF-05) ----------------------------------------------------
+# --- Detail Ulasan ---
 with tab_detail:
     d1, d2, d3 = st.columns([2, 1, 1])
     cari = d1.text_input("Cari kata dalam ulasan", key="cari", placeholder="mis. antrean, login")
@@ -791,7 +760,7 @@ with tab_detail:
     else:
         dd = dd.sample(frac=1, random_state=C.SEED)
     st.caption(f"{angka(len(dd))} ulasan cocok dengan filter; ditampilkan {min(int(n_tampil), len(dd))}. "
-               f"Tidak ada nama atau id pengguna (NF-05). Klik satu baris untuk membuka Panel Detail.")
+               f"Tidak ada nama atau id pengguna. Klik satu baris untuk membuka Panel Detail.")
     dd = dd.head(int(n_tampil))
     tb = pd.DataFrame({"Tanggal": dd[COL_TGL].dt.strftime("%Y-%m-%d"),
                        "appVersion": dd[C.COL_VERSION].fillna("(kosong)"),
@@ -828,10 +797,10 @@ with tab_detail:
                 with st.expander("Terjemahan Inggris (kolom translation dari dataset)"):
                     st.write(r["translation"])
 
-# --- Validasi Label (F-09) ---------------------------------------------------------------------
+# --- Validasi Label ---
 with tab_validasi:
-    st.markdown("**Keselarasan label: rating vs VADER vs anotasi manual (RQ1)**")
-    st.caption("Ringkasan dari `reports/`, tidak terpengaruh filter. VADER adalah leksikon bahasa Inggris dan "
+    st.markdown("**Keselarasan label: rating vs VADER vs anotasi manual**")
+    st.caption("Tidak terpengaruh filter. VADER adalah leksikon bahasa Inggris dan "
                "hanya pembanding; anotasi manual yang menjadi acuan.")
     w1, w2 = st.columns(2)
     with w1, st.container(border=True):
@@ -874,10 +843,9 @@ with tab_validasi:
                              "recall_Negative_terhadap_anotasi", "recall_Neutral_terhadap_anotasi",
                              "recall_Positive_terhadap_anotasi", "selisih_ci_bawah_bootstrap",
                              "selisih_ci_atas_bootstrap", "peran"]], hide_index=True)
-            st.caption("Sumber: `reports/validity_check.csv`. Kriteria resmi pada bagian acak; selisih kappa "
-                       "dengan interval bootstrap berpasangan 95%.")
+            st.caption("Kriteria resmi pada bagian acak; selisih kappa dengan interval bootstrap berpasangan 95%.")
 
-# --- Model Klasifikasi (F-03) ------------------------------------------------------------------
+# --- Model Klasifikasi ---
 with tab_model:
     st.markdown("**Perbandingan model klasifikasi teks (TF-IDF + ML klasik)**")
     if MC is None:
@@ -888,8 +856,7 @@ with tab_model:
                  "cohen_dz_vs_acuan", "catatan_uji"]]
         fmt = {c: st.column_config.NumberColumn(format="%.4f") for c in mt.columns if mt[c].dtype.kind == "f"}
         st.dataframe(mt, hide_index=True, column_config=fmt)
-        st.caption("Sumber: `reports/model_comparison.csv`. Model utama: "
-                   f"`{C.MAIN_MODEL}`. Metrik utama Macro-F1 (akurasi menyesatkan karena class imbalance). "
+        st.caption(f"Model utama: `{C.MAIN_MODEL}`. Metrik utama Macro-F1 (akurasi menyesatkan karena class imbalance). "
                    "Fold dalam cross-validation tidak independen, p-value hanya indikatif.")
     m1, m2 = st.columns(2)
     with m1:
@@ -901,20 +868,18 @@ with tab_model:
             pk["kelas"] = pk["kelas"].map(KELAS_ID)
             st.dataframe(pk[["kelas", "precision", "recall", "f1", "support"]], hide_index=True, column_config={
                 c: st.column_config.NumberColumn(format="%.4f") for c in ("precision", "recall", "f1")})
-            st.caption("Sumber: `reports/per_class_metrics.csv`. Recall Netral rendah: prediksi Netral tidak boleh "
-                       "dibaca kuat.")
+            st.caption("Recall Netral rendah: prediksi Netral tidak boleh dibaca kuat.")
     with m2:
         st.markdown("Confusion matrix")
         if GAMBAR["cm"].exists():
-            st.image(str(GAMBAR["cm"]), caption=f"reports/{GAMBAR['cm'].name}")
+            st.image(str(GAMBAR["cm"]))
         else:
             st.info(f"`reports/{GAMBAR['cm'].name}` belum ada; jalankan `.venv/bin/python src/train_eval.py`.")
 
-# --- Korpus dan Metode (F-01, F-02, konsistensi dengan reports/) --------------------------------
+# --- Korpus dan Metode ---
 with tab_korpus:
-    q1, q2 = st.columns(2)
-    with q1, st.container(border=True):
-        st.markdown("**Cakupan korpus (F-01)**")
+    with st.container(border=True):
+        st.markdown("**Cakupan data**")
         st.markdown(
             f"- Data bersih mobileJKN: {angka(INFO['n_bersih'])} baris\n"
             f"- Baris bertek bermakna (dipakai dasbor, kedua seri): {angka(len(DF))}\n"
@@ -923,61 +888,22 @@ with tab_korpus:
             f"{len(UNIT_URUT)}\n"
             f"- Rentang tanggal: {TGL_MIN:%d/%m/%Y} s.d. {TGL_MAX:%d/%m/%Y}\n"
             f"- appVersion kosong: {desimal(INFO['pct_versi_kosong'], 2)}% dari data bersih")
-        if INFO["versi_tak_terpetakan"]:
-            st.warning(f"Versi di data yang tidak ada di trend_by_version.csv: {INFO['versi_tak_terpetakan']}")
-        if EDA is not None:
-            e = EDA.set_index("metrik")["nilai"]
-            st.caption(f"Pembanding `reports/eda_summary.csv`: jumlah_versi_unik_bersih = "
-                       f"{e.get('jumlah_versi_unik_bersih', '-')}, appversion_kosong_pct_bersih = "
-                       f"{e.get('appversion_kosong_pct_bersih', '-')}.")
-    with q2, st.container(border=True):
-        st.markdown("**Status verifikasi skema IGAR**")
-        skema = [C.COL_APP, C.COL_TEXT, "translation", C.COL_SCORE, C.COL_DATE, C.COL_VERSION, C.COL_LABEL_RAW]
-        kurang = [k for k in skema if k not in INFO["kolom_csv"]]
-        if kurang:
-            st.error(f"Kolom tidak ditemukan di data bersih: {kurang}")
-        else:
-            st.success("Skema terverifikasi: " + ", ".join(skema), icon=":material/check_circle:")
-        st.caption("Dataset IGAR tidak memuat nama pengguna; dasbor juga tidak menampilkan indeks baris (NF-05).")
+        st.caption("Dataset IGAR tidak memuat nama pengguna; dasbor juga tidak menampilkan indeks baris.")
     with st.container(border=True):
-        st.markdown("**Pipeline (F-02, F-03, NF-03)**")
+        st.markdown("**Alur pemrosesan**")
         st.markdown(
-            f"1. `src/preprocess.py`: buang content kosong dan duplikat, pembersihan teks (huruf kecil, URL, angka, "
+            f"1. Pra-pemrosesan: buang content kosong dan duplikat, pembersihan teks (huruf kecil, URL, angka, "
             f"tanda baca, huruf berulang), label dari rating, grouped stratified 80:20 split menurut teks "
             f"bersih. Normalisasi slang: {'kamus tersedia' if C.SLANG_DICT_PATH.exists() else 'belum aktif (kamus belum tersedia)'}; "
             f"stopword: {'daftar tersedia' if C.STOPWORD_PATH.exists() else 'belum aktif (daftar belum tersedia)'}.\n"
-            f"2. `src/train_eval.py`: TF-IDF uni+bigram + Logistic Regression class_weight=balanced (utama), "
+            f"2. Model: TF-IDF uni+bigram + Logistic Regression class_weight=balanced (utama), "
             f"pembanding LinearSVC dan Naive Bayes.\n"
-            f"3. `src/version_trend.py`: out-of-fold prediction ({C.N_CV_FOLDS}-fold grouped cross-validation) untuk seluruh baris "
+            f"3. Tren: out-of-fold prediction ({C.N_CV_FOLDS}-fold grouped cross-validation) untuk seluruh baris "
             f"bertek, tren per versi dan waktu, uji antar-versi.\n"
-            f"Seed tetap {C.SEED}; semua parameter di `src/config.py`. Aplikasi ini hanya membaca hasil tersebut.")
-    with st.container(border=True):
-        st.markdown("**Pemeriksaan konsistensi: hitungan ulang dari data (tanpa filter) vs reports/**")
-        hasil = []
-        if TV is not None:
-            d = DF[DF[COL_UNIT] != TANPA_VERSI]
-            hv = ringkas(d, d[COL_UNIT]).reindex(TV["unit_versi"])
-            kol = [c for c in hv.columns if "_n_" in c or "_prop_" in c or c == "n_ulasan"]
-            selisih = (hv[kol].to_numpy(float) - TV.set_index("unit_versi")[kol].to_numpy(float))
-            hasil.append(("trend_by_version.csv", len(TV), float(np.nanmax(np.abs(selisih)))))
-        if TY is not None:
-            for jenis_r, jenis_a in (("tahun", "Tahunan"), ("kuartal", "Kuartalan")):
-                ty = TY[TY["jenis_periode"] == jenis_r].set_index("periode")
-                hy = ringkas(DF, kunci_periode(DF[COL_TGL], jenis_a)).reindex(ty.index.astype(str))
-                kol = [c for c in hy.columns if "_n_" in c or "_prop_" in c or c == "n_ulasan"]
-                selisih = hy[kol].to_numpy(float) - ty[kol].to_numpy(float)
-                hasil.append((f"trend_by_year.csv ({jenis_r})", len(ty), float(np.nanmax(np.abs(selisih)))))
-        if hasil:
-            hk = pd.DataFrame(hasil, columns=["Berkas", "Baris", "Selisih maksimum"])
-            hk["Status"] = np.where(hk["Selisih maksimum"] < 1e-9, "sama", "BERBEDA")
-            st.dataframe(hk, hide_index=True)
-            if (hk["Status"] != "sama").any():
-                st.error("Data dan reports/ tidak sinkron. Jalankan ulang `src/version_trend.py`.")
-        else:
-            st.info("reports/ tren belum ada, pemeriksaan dilewati.")
-        if GAMBAR["tren"].exists():
-            with st.expander("Gambar tren teks vs rating dari reports/"):
-                st.image(str(GAMBAR["tren"]), caption=f"reports/{GAMBAR['tren'].name}")
+            f"Seed tetap {C.SEED}.")
+    if GAMBAR["tren"].exists():
+        with st.expander("Gambar tren teks vs rating"):
+            st.image(str(GAMBAR["tren"]))
 
 st.divider()
 st.caption("SentimJKN · Proyek Sains Data Kelompok 01 Informatika Unud · Dataset IGAR (Mendeley Data). "

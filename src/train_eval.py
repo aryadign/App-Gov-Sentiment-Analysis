@@ -1,20 +1,16 @@
-"""Perbandingan model teks dan ablasi penyeimbangan kelas (bagian 4.2 artikel).
+"""Perbandingan model teks dan ablasi class weighting.
 
-Model utama : TF-IDF (unigram + bigram) + Logistic Regression class_weight="balanced".
-Pembanding  : TF-IDF + LinearSVC (class_weight="balanced"), TF-IDF + MultinomialNB,
-              TF-IDF + ComplementNB. Baseline: kelas mayoritas.
+Model utama: TF-IDF (uni+bigram) + Logistic Regression class_weight="balanced".
+Pembanding: LinearSVC (balanced), MultinomialNB, ComplementNB; baseline kelas mayoritas.
 
-Pencegahan kebocoran:
-- Data latih dan uji sudah dipisah oleh preprocess.py (berkelompok menurut clean_text).
-- TF-IDF berada di dalam Pipeline, sehingga di-fit hanya pada bagian latih tiap lipat
-  dan, untuk uji akhir, hanya pada split_train.csv.
-- Validasi silang: StratifiedGroupKFold 5 lipat (grup = clean_text, seed tetap) pada data latih.
-- Oversampling acak (ablasi) terjadi di dalam fit() langkah klasifikasi, yaitu sesudah TF-IDF
-  di-fit pada bagian latih lipat; baris validasi dan baris uji tidak pernah di-oversample.
+Pencegahan data leakage:
+- Split latih/uji dari preprocess.py (berkelompok menurut clean_text).
+- TF-IDF di dalam Pipeline: di-fit hanya pada bagian latih tiap lipat dan pada split_train.
+- Validasi silang StratifiedGroupKFold 5 lipat (grup = clean_text, seed tetap).
+- Oversampling (ablasi) terjadi di fit() sesudah TF-IDF; data validasi dan uji tidak di-oversample.
 
-Uji antar model: paired t-test dan Cohen's d_z (rata-rata selisih / simpangan baku selisih)
-pada Macro-F1 lima lipat. Lipat tidak independen (data latih antar lipat tumpang tindih),
-sehingga p-value hanya indikatif.
+Uji antar model: paired t-test dan Cohen's d_z atas Macro-F1 5 lipat. Lipat tidak independen,
+jadi p-value hanya indikatif.
 
 Jalankan dari akar repo: .venv/bin/python src/train_eval.py
 """
@@ -48,10 +44,7 @@ CATATAN_UJI = ("paired t-test dan Cohen's d_z atas Macro-F1 5 lipat terhadap mod
 
 class RandomOversampleClassifier(BaseEstimator, ClassifierMixin):
     """Oversampling acak kelas minoritas sampai sama dengan kelas terbesar, lalu fit estimator.
-
-    Dipasang sebagai langkah terakhir Pipeline (sesudah TF-IDF), sehingga hanya baris yang
-    diberikan ke fit() (bagian latih) yang digandakan. predict() tidak mengubah data.
-    """
+    Langkah terakhir Pipeline: hanya data fit() yang digandakan, predict() tidak."""
 
     def __init__(self, estimator=None, random_state=None):
         self.estimator = estimator
@@ -203,7 +196,7 @@ def main():
     X_te, y_te = test[C.COL_CLEAN].to_numpy(), test[C.COL_LABEL].to_numpy()
     print(f"Latih {len(X_tr):,} baris, uji {len(X_te):,} baris")
 
-    # Lipat dihitung sekali dan dipakai semua model, sehingga skor lipat berpasangan
+    # Lipat dihitung sekali untuk semua model (skor berpasangan)
     sgkf = StratifiedGroupKFold(n_splits=C.N_CV_FOLDS, shuffle=True, random_state=C.SEED)
     folds = list(sgkf.split(X_tr, y_tr, groups=X_tr))
     for tr_idx, va_idx in folds:
@@ -237,7 +230,7 @@ def main():
     if C.SLANG_DICT_PATH.exists():
         from preprocess import load_slang_dict
         slang = load_slang_dict(C.SLANG_DICT_PATH)
-        # Kamus tidak dipelajari dari data, jadi pemetaan pada latih dan uji tidak membocorkan label
+        # Kamus tidak dipelajari dari data, jadi tidak membocorkan label
         norm = np.vectorize(lambda t: " ".join(slang.get(w, w) for w in t.split()).strip(), otypes=[object])
         res = evaluate(MODELS[C.MAIN_MODEL][2], norm(X_tr), y_tr, norm(X_te), y_te, folds)
         ab_rows.append({"varian": "lr_balanced_slang", "status": "dijalankan",
@@ -254,8 +247,7 @@ def main():
 
     C.MODELS_DIR.mkdir(exist_ok=True)
     model = results[C.MAIN_MODEL]["estimator"]
-    # _stop_words_id hanya cache id() objek di memori (berbeda tiap proses, tidak memengaruhi
-    # prediksi); dibuang agar berkas joblib identik byte demi byte antar-jalan
+    # _stop_words_id cache id() objek (beda tiap proses); dibuang agar berkas joblib identik antar-jalan
     vars(model.named_steps["tfidf"]).pop("_stop_words_id", None)
     joblib.dump(model, C.MAIN_MODEL_PATH)
     print(f"Model utama disimpan: {C.MAIN_MODEL_PATH.relative_to(C.ROOT)}")

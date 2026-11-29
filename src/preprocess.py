@@ -1,11 +1,9 @@
-"""Pembersihan teks mobileJKN dan split latih/uji berstrata (bagian 3.2 artikel).
+"""Pembersihan teks mobileJKN dan split latih/uji.
 
-Urutan: buang content kosong dan duplikat (definisi sama dengan eda.py) ->
-bersihkan teks -> beri label dari rating -> tandai clean_text kosong ->
-split 80:20 berstrata pada label DAN berkelompok menurut clean_text
-(program.md bagian 4, "Kebocoran teks kembar").
-Tidak ada fit TF-IDF dan tidak ada oversampling di sini; keduanya dilakukan
-nanti hanya pada data latih.
+Urutan: buang content kosong dan duplikat -> bersihkan teks -> label dari rating ->
+tandai clean_text kosong -> split 80:20 berstrata pada label dan berkelompok menurut
+clean_text (mencegah teks kembar di latih dan uji). TF-IDF dan oversampling tidak
+dilakukan di sini; keduanya hanya pada data latih.
 
 Jalankan dari akar repo: .venv/bin/python src/preprocess.py [--normalize-slang] [--no-stopwords]
 """
@@ -22,8 +20,7 @@ from eda import drop_empty_and_duplicates
 RE_URL = re.compile(r"(https?://\S+|www\.\S+)")
 RE_DIGIT = re.compile(r"\d+")
 RE_NON_LETTER = re.compile(r"[^a-z\s]")
-# Huruf yang sama berulang 3 kali atau lebih diringkas menjadi satu
-# (mis. "bagusss" -> "bagus"). Keterbatasan: "maaaf" menjadi "maf".
+# Huruf berulang 3 kali atau lebih diringkas jadi satu ("bagusss" -> "bagus"; "maaaf" -> "maf")
 RE_ELONG = re.compile(r"([a-z])\1{2,}")
 RE_SPACE = re.compile(r"\s+")
 
@@ -45,10 +42,9 @@ def clean_text(text, slang=None, stopwords=None):
     """Bersihkan satu teks ulasan."""
     t = str(text).lower()
     t = RE_URL.sub(" ", t)
-    # Semua deretan angka dibuang karena tidak membawa sentimen
-    # (catatan: bentuk ulang "lama2" menjadi "lama")
+    # Angka dibuang ("lama2" menjadi "lama")
     t = RE_DIGIT.sub(" ", t)
-    # Tanda baca, emoji, dan karakter non-huruf lain dibuang
+    # Tanda baca, emoji, dan karakter non-huruf dibuang
     t = RE_NON_LETTER.sub(" ", t)
     t = RE_ELONG.sub(r"\1", t)
     tokens = t.split()
@@ -101,8 +97,7 @@ def build_clean(normalize_slang=False, remove_stopwords=True):
         raise ValueError("Ada score di luar 1-5.")
     mismatch = (m[C.COL_LABEL].str.lower() != m[C.COL_LABEL_RAW].str.lower()).sum()
     print(f"Label dari peta rating berbeda dengan labelScoreBase: {mismatch} baris")
-    # Baris dengan teks bersih kosong tetap disimpan di data bersih (untuk analisis rating),
-    # tetapi ditandai dan tidak masuk split latih/uji
+    # Teks bersih kosong tetap disimpan (untuk analisis rating) tetapi tidak masuk split
     m[C.COL_TEXT_EMPTY] = m[C.COL_CLEAN].str.strip() == ""
     print(f"Baris dengan clean_text kosong (disimpan, tidak masuk split): {int(m[C.COL_TEXT_EMPTY].sum())}")
     return m
@@ -116,12 +111,9 @@ def group_key(df):
 def split(df):
     """Split latih/uji berstrata pada label dan berkelompok menurut clean_text.
 
-    Pilihan: StratifiedGroupKFold dengan N_SPLIT_FOLDS=5 lipat (shuffle, seed dari
-    config), lalu lipat pertama dipakai sebagai uji sehingga rasio uji sekitar
-    TEST_SIZE=0.2. Semua baris dengan clean_text sama berada di lipat yang sama,
-    jadi tidak ada teks kembar di latih dan uji. Proporsi label dan rasio uji
-    hanya mendekati target karena kelompok tidak dapat dipecah; angka
-    sebenarnya dicatat di reports/split_check.csv.
+    StratifiedGroupKFold 5 lipat (shuffle, seed dari config); lipat pertama jadi uji
+    (rasio sekitar 0,2). Baris dengan clean_text sama selalu satu lipat. Proporsi label
+    dan rasio uji hanya mendekati target; angka sebenarnya ada di reports/split_check.csv.
     """
     sgkf = StratifiedGroupKFold(n_splits=C.N_SPLIT_FOLDS, shuffle=True, random_state=C.SEED)
     train_idx, test_idx = next(sgkf.split(df, df[C.COL_LABEL], groups=group_key(df)))
@@ -151,7 +143,7 @@ def split_check(df, split_df, train, test):
     for name, part in (("total_split", split_df), ("latih", train), ("uji", test)):
         pct = part[C.COL_LABEL].value_counts(normalize=True).reindex(C.LABEL_ORDER).fillna(0) * 100
         rows += [(f"pct_{k}_{name}", round(pct[k], 2)) for k in C.LABEL_ORDER]
-    # dtype object agar bilangan bulat tidak ditulis sebagai desimal
+    # dtype object agar bilangan bulat tidak ditulis desimal
     return pd.DataFrame(rows, columns=["metrik", "nilai"], dtype=object)
 
 

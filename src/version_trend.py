@@ -1,36 +1,22 @@
-"""RQ2 dan RQ3: tren sentimen teks dan rating per versi dan per waktu (bagian 4.3 artikel).
+"""Tren sentimen teks dan rating per versi dan per waktu.
 
 Langkah:
-1. Seri teks: prediksi model utama (TF-IDF uni+bigram + LR class_weight=balanced, pembuat
-   estimator diambil dari train_eval.MODELS agar konfigurasinya sama) lewat prediksi lintas
-   lipat: StratifiedGroupKFold N_CV_FOLDS lipat (grup = clean_text, seed tetap) pada SELURUH
-   baris bertek bermakna. Tiap baris diprediksi oleh model yang dilatih pada lipat lain, dan
-   teks bersih yang sama tidak pernah ada di lipat latih dan lipat prediksi sekaligus.
-   Seri rating: labelScoreBase (kolom label).
-2. Syarat sah seri teks (uji): pada 400 baris sampel anotasi, Cohen's kappa model vs anotasi
-   akhir harus lebih tinggi daripada rating vs anotasi akhir. Kriteria resmi dibaca dari bagian
-   ACAK (estimasi tak bias); bagian terarah dan semua dilaporkan sebagai pelengkap. Selisih
-   kappa diberi interval bootstrap berpasangan. Status tiga tingkat (bagian acak) ditulis di
-   semua keluaran: "TERPENUHI" bila batas bawah CI selisih > 0; "TERPENUHI SECARA TITIK SAJA,
-   KEUNGGULAN TIDAK TERBUKTI (...)" bila selisih titik > 0 tetapi CI mencakup 0; "TIDAK
-   TERPENUHI" bila selisih titik <= 0. Skrip tetap jalan di ketiga tingkat.
-   Prediksi lintas lipat per baris disimpan ke data/processed/mobilejkn_text_pred.csv
-   (id_baris, pred_teks) untuk aplikasi.
-3. Satuan versi: versi dengan ulasan bertek < AMBANG_MINIMAL digabung per versi mayor. Baris
-   appVersion kosong tidak masuk analisis versi, tetapi masuk analisis tahun dan kuartal.
-   Proporsi tiap kelas dengan interval Wilson.
-4. Uji antar-versi berurutan pada proporsi Negatif (uji z dua proporsi, setara chi-square 2x2),
-   koreksi Holm per seri, ukuran efek Cohen's h dan selisih proporsi. Ditambah satu uji
-   chi-square omnibus per seri (versi x Negatif/bukan). Satuan yang tetap di bawah ambang
-   setelah digabung tidak diuji.
+1. Seri teks: prediksi model utama (pembuat estimator dari train_eval.MODELS) secara
+   out-of-fold: StratifiedGroupKFold (grup = clean_text, seed tetap) pada seluruh baris
+   bertek. Tiap baris diprediksi model yang tidak melihat teks bersihnya. Seri rating:
+   labelScoreBase. Prediksi disimpan ke data/processed/mobilejkn_text_pred.csv.
+2. Validity criterion seri teks: pada 400 baris anotasi, kappa model vs anotasi harus lebih
+   tinggi daripada rating vs anotasi. Kriteria resmi dari bagian acak, dengan interval
+   bootstrap berpasangan. Status: "TERPENUHI" (batas bawah CI > 0), "TERPENUHI SECARA TITIK
+   SAJA, KEUNGGULAN TIDAK TERBUKTI" (selisih > 0 tetapi CI mencakup 0), "TIDAK TERPENUHI".
+3. Satuan versi: versi dengan ulasan bertek < AMBANG_MINIMAL digabung per versi mayor.
+   Baris appVersion kosong hanya masuk analisis tahun dan kuartal. Proporsi dengan interval Wilson.
+4. Uji antar-versi berurutan pada proporsi Negatif (uji z dua proporsi), koreksi Holm per seri,
+   Cohen's h, dan chi-square omnibus per seri. Satuan di bawah ambang tidak diuji.
 5. Gambar teks vs rating per versi dan per tahun.
 
-Keputusan bawaan [DEFAULT] di skrip ini:
-- Kedua seri dihitung pada baris yang sama (baris bertek bermakna), agar teks dan rating
-  sebanding. Baris tanpa teks bermakna hanya punya rating dan tidak dipakai di sini.
-- Urutan versi = urutan angka per bagian (1.9 < 1.10 < 1.11); diperiksa terhadap tanggal
-  median ulasan per versi (kolom tanggal_median di trend_by_version.csv).
-- Grup gabungan ditempatkan pada urutan anggota terkecilnya.
+Ketentuan: kedua seri dihitung pada baris bertek yang sama; urutan versi = urutan angka per
+bagian (1.9 < 1.10); grup gabungan diurutkan menurut anggota terkecilnya.
 
 Jalankan dari akar repo: .venv/bin/python src/version_trend.py
 """
@@ -59,10 +45,10 @@ PENANDA_LOLOS = "TERPENUHI"
 
 
 # ---------------------------------------------------------------------------
-# 1. Prediksi lintas lipat berkelompok
+# 1. Out-of-fold prediction
 # ---------------------------------------------------------------------------
 def cross_val_predictions(df):
-    """Prediksi model utama untuk tiap baris dari model yang tidak melihat teks bersihnya."""
+    """Prediksi tiap baris dari model yang tidak melihat teks bersihnya."""
     X = df[C.COL_CLEAN].to_numpy()
     y = df[C.COL_LABEL].to_numpy()
     groups = group_key(df).to_numpy()
@@ -82,7 +68,7 @@ def cross_val_predictions(df):
 
 
 # ---------------------------------------------------------------------------
-# 2. Syarat sah seri teks
+# 2. Validity criterion seri teks
 # ---------------------------------------------------------------------------
 def load_annotation(df):
     """Label akhir anotasi (final kosong = kedua anotator sepakat = anotator_1)."""
@@ -142,7 +128,7 @@ def validity_check(ann, df):
         diff = res["model_vs_anotasi"] - res["rating_vs_anotasi"]
         lolos = diff > 0
         if bagian == "acak":
-            # Tiga tingkat dari bagian acak: CI selisih > 0; hanya titik > 0; titik <= 0
+            # Status dari bagian acak
             if lo > 0:
                 status = PENANDA_LOLOS
             elif lolos:
@@ -157,7 +143,7 @@ def validity_check(ann, df):
                      "model_lebih_tinggi": bool(lolos),
                      "peran": ("KRITERIA RESMI (estimasi tak bias)" if bagian == "acak"
                                else "pelengkap, bukan estimasi populasi")})
-    # Pembanding pada seluruh baris bertek: model (lintas lipat) vs rating
+    # Model (out-of-fold) vs rating pada seluruh baris bertek
     rows.append({"pembanding": "model_vs_rating", "bagian": "seluruh_baris_bertek", "n": len(df),
                  "persen_sepakat": round(float((df[COL_PRED] == df[C.COL_LABEL]).mean() * 100), 4),
                  "cohen_kappa": round(float(kappa(df[C.COL_LABEL], df[COL_PRED])), 4),
@@ -381,10 +367,10 @@ def main():
 
     print("Prediksi lintas lipat berkelompok:")
     df[COL_PRED], df["_lipat"] = cross_val_predictions(df)
-    # Prediksi lintas lipat per baris bertek untuk aplikasi (tugas 07)
+    # Prediksi per baris bertek untuk aplikasi
     df[[COL_ID, COL_PRED]].to_csv(C.TEXT_PRED_CSV, index=False)
 
-    # 2. Syarat sah
+    # 2. Validity criterion
     ann = load_annotation(df)
     vc, status = validity_check(ann, df)
     vc["peringatan"] = warning

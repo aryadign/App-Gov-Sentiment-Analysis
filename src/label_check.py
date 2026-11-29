@@ -1,31 +1,20 @@
-"""RQ1: keselarasan label rating dengan sentimen teks (bagian 4.1 artikel).
+"""Keselarasan label rating dengan sentimen teks (rating vs VADER vs anotasi manual).
 
-Tahap A (selalu jalan, tanpa anotasi):
-  1. Silang label rating (3 kelas) vs label VADER (3 kelas) pada data bersih
-     mobileJKN -> reports/rating_vs_vader.csv (matriks, persen kesepakatan,
-     Cohen's kappa), untuk dua cakupan: semua baris bersih dan baris dengan
-     clean_text tidak kosong (baris yang dipakai model).
-  2. Sampel anotasi 400 ulasan dari split uji -> reports/annotation_sample.csv
-     (untuk anotator: id_baris, content, anotator_1, anotator_2, final kosong;
-     tanpa bagian, rating, dan VADER) dan reports/annotation_key.csv (kunci
-     bagian, sub_bagian, rating, dan VADER, tidak dibagikan).
-     - 200 "acak": acak berstrata menurut label rating, alokasi proporsional
-       (largest remainder) terhadap proporsi label di split uji.
-     - 200 "terarah": rating 3, rating 4-5 dengan VADER bukan positive, dan
-       rating 1-2 dengan VADER bukan negative (kuota di config.py).
-     Tidak ada clean_text kembar di dalam sampel: baris diambil berurutan dari
-     urutan acak (seed tetap) dan baris yang clean_text-nya sudah terambil
-     dilewati. Jadi peluang terambil mengikuti baris, bukan teks unik.
+Tahap A (selalu jalan):
+  1. Rating vs VADER pada data bersih -> reports/rating_vs_vader.csv (matriks, persen
+     sepakat, kappa), untuk semua baris bersih dan baris ber-clean_text.
+  2. Sampel anotasi 400 ulasan dari split uji -> annotation_sample.csv (untuk anotator,
+     tanpa bagian, rating, VADER) dan annotation_key.csv (kunci, tidak dibagikan).
+     - 200 acak: berstrata menurut label rating, alokasi proporsional (largest remainder).
+     - 200 terarah: rating 3, rating 4-5 dengan VADER bukan positive, rating 1-2 dengan
+       VADER bukan negative (kuota di config.py).
+     Tidak ada clean_text kembar dalam sampel; baris diambil dari urutan acak (seed tetap).
 
-Tahap B (hanya bila anotasi sudah terisi):
-  Tim mengisi kolom anotator_1, anotator_2, dan final (konflik diselesaikan
-  diskusi; final boleh kosong bila kedua anotator sama) lalu menyimpan berkas
-  terisi di jalur yang sama, reports/annotation_sample.csv. Skrip menghitung
-  Cohen's kappa antar-anotator serta kappa dan persen kesepakatan final vs
-  rating dan final vs VADER, terpisah untuk bagian acak, terarah, dan semua
-  -> reports/agreement_kappa.csv. Bila berkas sudah terisi, tahap A tidak
-  menimpanya; skrip hanya memeriksa bahwa id barisnya sama dengan sampel yang
-  dibangun ulang.
+Tahap B (hanya bila anotasi terisi):
+  Kolom anotator_1, anotator_2, final diisi tim (final boleh kosong bila kedua anotator
+  sama), berkas disimpan di jalur yang sama. Skrip menghitung kappa antar-anotator serta
+  final vs rating dan vs VADER per bagian -> agreement_kappa.csv. Berkas terisi tidak
+  ditimpa; skrip hanya memeriksa id barisnya sama dengan sampel yang dibangun ulang.
 
 Jalankan dari akar repo: .venv/bin/python src/label_check.py
 """
@@ -52,12 +41,8 @@ def read_processed(path):
 
 
 def attach_vader(df, vader):
-    """Tambah label VADER (huruf awal besar) ke baris data olahan.
-
-    id_baris adalah posisi baris di Rating_labeled.csv; VADER_labeled.csv
-    sejajar per posisi baris dengan berkas itu. Content dan tanggal diperiksa
-    identik sebelum label dipakai.
-    """
+    """Tambah label VADER ke data olahan. id_baris = posisi baris di Rating_labeled.csv,
+    sejajar dengan VADER_labeled.csv; content dan tanggal diperiksa identik."""
     v = vader.iloc[df[COL_ID].to_numpy()]
     same_text = (df[C.COL_TEXT].to_numpy() == v[C.COL_TEXT].fillna("").to_numpy()).all()
     same_date = (df[C.COL_DATE].to_numpy() == v[C.COL_DATE].to_numpy()).all()
@@ -116,9 +101,7 @@ def proportional_quota(counts, n):
 
 def pick(pool, n, taken):
     """Ambil n baris dari pool (urutan acak, seed tetap) tanpa clean_text kembar.
-
-    taken: himpunan kunci clean_text yang sudah terambil (diperbarui di tempat).
-    """
+    taken: kunci clean_text yang sudah terambil (diperbarui di tempat)."""
     shuffled = pool.sample(frac=1, random_state=C.SEED)
     keys = group_key(shuffled)
     chosen = []
@@ -153,7 +136,7 @@ def build_sample(test):
         parts.append(s.assign(**{COL_BAGIAN: "terarah", COL_SUBBAGIAN: name}))
 
     sample = pd.concat(parts)
-    # Urutan baris diacak agar bagian dan strata tidak berurutan saat dianotasi
+    # Diacak agar bagian dan strata tidak berurutan saat dianotasi
     sample = sample.sample(frac=1, random_state=C.SEED).reset_index(drop=True)
     print("\nAlokasi sampel:")
     print(sample.groupby([COL_BAGIAN, COL_SUBBAGIAN]).size().to_string())
@@ -176,8 +159,7 @@ def is_filled(df):
 
 def save_sample(sample):
     """Simpan berkas anotator dan kunci; berkas yang sudah terisi tidak ditimpa."""
-    # Berkas anotator tanpa bagian/sub_bagian, rating, dan VADER (agar tidak bias);
-    # bagian disambung kembali lewat id_baris dari annotation_key.csv di tahap B
+    # Berkas anotator tanpa bagian, rating, dan VADER (agar tidak bias); disambung lewat id_baris di tahap B
     for_annot = sample[[COL_ID, C.COL_TEXT]].copy()
     for c in ANNOTATOR_COLS + [COL_FINAL]:
         for_annot[c] = ""
@@ -262,8 +244,7 @@ def stage_b():
     print(out.to_string(index=False))
     print(f"Tersimpan: {C.AGREEMENT_KAPPA_CSV.relative_to(C.ROOT)}")
 
-    # Kelas Netral pada bagian acak (estimasi tak bias): berapa ulasan ber-rating Netral yang
-    # benar netral menurut teks, dan berapa ulasan netral menurut teks yang ber-rating Positif.
+    # Kelas Netral pada bagian acak: ulasan rating Netral yang netral menurut teks, dan ulasan teks netral yang ber-rating Positif
     acak = df[df[COL_BAGIAN] == "acak"]
     rating_netral = acak[acak[C.COL_LABEL] == "Neutral"]
     teks_netral = acak[acak["final"] == "Neutral"]
