@@ -141,7 +141,7 @@ def validity_check(ann, df):
                      "selisih_ci_atas_bootstrap": round(float(hi), 4),
                      "proporsi_bootstrap_selisih_le_0": round(p_le0, 4),
                      "model_lebih_tinggi": bool(lolos),
-                     "peran": ("KRITERIA RESMI (estimasi tak bias)" if bagian == "acak"
+                     "peran": ("KRITERIA RESMI (satu ulasan per teks unik, bukan estimasi seluruh ulasan)" if bagian == "acak"
                                else "pelengkap, bukan estimasi populasi")})
     # Model (out-of-fold) vs rating pada seluruh baris bertek
     rows.append({"pembanding": "model_vs_rating", "bagian": "seluruh_baris_bertek", "n": len(df),

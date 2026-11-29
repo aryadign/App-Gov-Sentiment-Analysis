@@ -831,7 +831,7 @@ with tab_validasi:
             st.dataframe(KP, hide_index=True, column_config={
                 "persen_sepakat": st.column_config.NumberColumn(format="%.2f"),
                 "cohen_kappa": st.column_config.NumberColumn(format="%.4f")})
-            st.caption("Bagian `acak` (200) adalah estimasi tak bias; bagian `terarah` sengaja memuat kasus "
+            st.caption("Bagian `acak` (200) berstrata dengan satu ulasan per teks bersih unik, jadi teks yang sering berulang kurang terwakili; bagian `terarah` sengaja memuat kasus "
                        "konflik dan bukan estimasi populasi. Anotator adalah anggota tim.")
     with st.container(border=True):
         st.markdown("Validity criterion text series: model vs anotasi dibanding rating vs anotasi")
