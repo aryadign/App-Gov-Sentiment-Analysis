@@ -17,7 +17,7 @@ src/train_eval.py      perbandingan model, ablasi, model utama
 src/version_trend.py   out-of-fold prediction teks, syarat sah seri teks, tren dan uji per versi/tahun
 app/streamlit_app.py   dasbor SentimJKN
 data/raw/              dataset IGAR (tidak di-push)
-data/processed/        data bersih, split, prediksi teks (tidak di-push)
+data/processed/        mobilejkn_clean.csv dan mobilejkn_text_pred.csv (di-push, dibaca dasbor); berkas split (tidak di-push)
 models/                model utama .joblib (tidak di-push)
 reports/               semua tabel dan gambar keluaran skrip
 ```
@@ -25,7 +25,7 @@ reports/               semua tabel dan gambar keluaran skrip
 ## Data
 Dataset: Isnan, Mahmud; Pardamean, Bens (2025), "IGAR: Indonesian Government App Review Dataset", Mendeley Data, doi: 10.17632/7zryc6k76z.3 (tautan DOI: https://doi.org/10.17632/7zryc6k76z.3). Sitasi ini disalin dari README dataset; di sana tertulis "V2" padahal akhiran DOI ".3".
 
-Data tidak disertakan di repo ini. Unduh dataset lalu letakkan foldernya sehingga berkas berikut ada:
+Dasbor dapat dijalankan tanpa dataset asli, karena hanya membaca `data/processed/mobilejkn_clean.csv`, `data/processed/mobilejkn_text_pred.csv`, dan `reports/`, yang ikut di repo ini. Dataset asli (di bawah) hanya diperlukan untuk menjalankan ulang skrip di `src/` dari data mentah. Dataset asli tidak disertakan: unduh lalu letakkan foldernya sehingga berkas berikut ada:
 ```
 data/raw/IGAR Indonesian Government App Review Dataset/Rating_labeled.csv
 data/raw/IGAR Indonesian Government App Review Dataset/VADER_labeled.csv

@@ -1,6 +1,8 @@
 # data besar tidak di-push; simpan link sumbernya di README
 data/raw/
-data/processed/
+data/processed/*
+!data/processed/mobilejkn_clean.csv
+!data/processed/mobilejkn_text_pred.csv
 .venv/
 __pycache__/
 .ipynb_checkpoints/
